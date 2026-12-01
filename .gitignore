@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+.env/
+.venv/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Flask
+instance/
+
+# Uploaded and processed files
+uploads/
+storage/
+
+# IDE and operating system
+.vscode/
+.DS_Store
+
+# Test and coverage files
+.pytest_cache/
+.coverage
+htmlcov/
