@@ -9,6 +9,7 @@ from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from sqlalchemy import text
 
+
 load_dotenv()
 
 app = Flask(__name__)
@@ -18,9 +19,11 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
+
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
 jwt = JWTManager(app)
+
 
 CORS(
     app,
@@ -28,7 +31,7 @@ CORS(
         r"/api/*": {
             "origins": ["http://localhost:5173"]
         }
-    }
+    },
 )
 
 
@@ -40,7 +43,7 @@ def health_check():
         return jsonify({
             "application": "MediaPrep Studio",
             "status": "running",
-            "database": "connected"
+            "database": "connected",
         }), 200
 
     except Exception:
@@ -49,13 +52,17 @@ def health_check():
         return jsonify({
             "application": "MediaPrep Studio",
             "status": "error",
-            "database": "disconnected"
+            "database": "disconnected",
         }), 503
 
 
 import models
+
 from auth import auth_bp
 from profiles import profiles_bp
+from projects import projects_bp
+
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(profiles_bp)
+app.register_blueprint(projects_bp)
