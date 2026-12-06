@@ -1,4 +1,3 @@
-
 import os
 
 from dotenv import load_dotenv
@@ -14,9 +13,16 @@ load_dotenv()
 
 app = Flask(__name__)
 
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ["DATABASE_URL"]
+app.config["SQLALCHEMY_DATABASE_URI"] = os.environ[
+    "DATABASE_URL"
+]
+
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["JWT_SECRET_KEY"] = os.environ["JWT_SECRET_KEY"]
+
+app.config["JWT_SECRET_KEY"] = os.environ[
+    "JWT_SECRET_KEY"
+]
+
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
 
@@ -69,9 +75,11 @@ from auth import auth_bp
 from profiles import profiles_bp
 from projects import projects_bp
 from assets import assets_bp
+from versions import versions_bp
 
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(profiles_bp)
 app.register_blueprint(projects_bp)
 app.register_blueprint(assets_bp)
+app.register_blueprint(versions_bp)
