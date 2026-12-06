@@ -1,4 +1,3 @@
-
 import warnings
 from pathlib import Path
 from uuid import uuid4
@@ -10,16 +9,19 @@ from werkzeug.utils import secure_filename
 
 from app import db
 from models import Project, ImageAsset
+from storage_utils import (
+    resolve_storage_path,
+    collect_asset_paths,
+    delete_storage_files,
+)
 
 
 assets_bp = Blueprint(
     "assets",
     __name__,
-    url_prefix="/api"
+    url_prefix="/api",
 )
 
-
-STORAGE_ROOT = Path(__file__).resolve().parent / "storage"
 
 MAX_FILE_SIZE = 20 * 1024 * 1024
 MAX_IMAGE_DIMENSION = 8192
@@ -71,15 +73,6 @@ def owned_asset(asset_id):
         ImageAsset.id == asset_id,
         Project.user_id == get_jwt_identity(),
     ).first()
-
-
-def resolve_storage_path(storage_path):
-    path = (STORAGE_ROOT / storage_path).resolve()
-
-    if not path.is_relative_to(STORAGE_ROOT.resolve()):
-        raise ValueError("Invalid storage path.")
-
-    return path
 
 
 def validate_image(upload):
@@ -236,7 +229,10 @@ def upload_asset(project_id):
 
     except Exception:
         db.session.rollback()
-        file_path.unlink(missing_ok=True)
+
+        delete_storage_files([
+            relative_path.as_posix()
+        ])
 
         return jsonify({
             "error": "Unable to save image."
@@ -306,14 +302,8 @@ def delete_asset(asset_id):
             "error": "Image not found."
         }), 404
 
-    if asset.versions:
-        return jsonify({
-            "error": "Remove processed versions before deleting this image."
-        }), 409
-
-    file_path = resolve_storage_path(
-        asset.storage_path
-    )
+    storage_paths = collect_asset_paths(asset)
+    deleted_versions = len(asset.versions)
 
     try:
         db.session.delete(asset)
@@ -326,15 +316,19 @@ def delete_asset(asset_id):
             "error": "Unable to delete image."
         }), 500
 
-    try:
-        file_path.unlink(missing_ok=True)
+    failed_count = delete_storage_files(
+        storage_paths
+    )
 
-    except OSError:
-        return jsonify({
-            "message": "Image record deleted.",
-            "warning": "Physical file cleanup failed.",
-        }), 200
+    response = {
+        "message": "Image deleted successfully.",
+        "deleted_versions": deleted_versions,
+    }
 
-    return jsonify({
-        "message": "Image deleted successfully."
-    }), 200
+    if failed_count:
+        response["warning"] = (
+            "Some physical files could not be deleted."
+        )
+        response["cleanup_failed_count"] = failed_count
+
+    return jsonify(response), 200

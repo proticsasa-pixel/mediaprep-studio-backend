@@ -1,15 +1,18 @@
-
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from app import db
 from models import User, Project
+from storage_utils import (
+    collect_project_paths,
+    delete_storage_files,
+)
 
 
 projects_bp = Blueprint(
     "projects",
     __name__,
-    url_prefix="/api/projects"
+    url_prefix="/api/projects",
 )
 
 
@@ -31,14 +34,14 @@ def serialize_project(project):
                 for version in asset.versions
             )
             for asset in project.assets
-        )
+        ),
     }
 
 
 def owned_project(project_id):
     return Project.query.filter_by(
         id=project_id,
-        user_id=get_jwt_identity()
+        user_id=get_jwt_identity(),
     ).first()
 
 
@@ -66,7 +69,7 @@ def validate_project(data):
 
     return {
         "name": name,
-        "description": description
+        "description": description,
     }, None
 
 
@@ -77,7 +80,7 @@ def get_projects():
         user_id=get_jwt_identity()
     ).order_by(
         Project.created_at.desc(),
-        Project.id
+        Project.id,
     ).all()
 
     return jsonify({
@@ -115,7 +118,7 @@ def create_project():
 
     user = db.session.get(
         User,
-        get_jwt_identity()
+        get_jwt_identity(),
     )
 
     if not user:
@@ -126,7 +129,7 @@ def create_project():
     project = Project(
         user=user,
         name=data["name"],
-        description=data["description"]
+        description=data["description"],
     )
 
     db.session.add(project)
@@ -174,14 +177,40 @@ def delete_project(project_id):
             "error": "Project not found."
         }), 404
 
-    if project.assets:
+    storage_paths = collect_project_paths(project)
+
+    deleted_assets = len(project.assets)
+
+    deleted_versions = sum(
+        len(asset.versions)
+        for asset in project.assets
+    )
+
+    try:
+        db.session.delete(project)
+        db.session.commit()
+
+    except Exception:
+        db.session.rollback()
+
         return jsonify({
-            "error": "Remove project images before deleting this project."
-        }), 409
+            "error": "Unable to delete project."
+        }), 500
 
-    db.session.delete(project)
-    db.session.commit()
+    failed_count = delete_storage_files(
+        storage_paths
+    )
 
-    return jsonify({
-        "message": "Project deleted successfully."
-    }), 200
+    response = {
+        "message": "Project deleted successfully.",
+        "deleted_assets": deleted_assets,
+        "deleted_versions": deleted_versions,
+    }
+
+    if failed_count:
+        response["warning"] = (
+            "Some physical files could not be deleted."
+        )
+        response["cleanup_failed_count"] = failed_count
+
+    return jsonify(response), 200

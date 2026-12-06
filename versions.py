@@ -7,10 +7,10 @@ from werkzeug.utils import secure_filename
 
 from app import db
 from models import Project, ImageAsset, ProcessedVersion
-from assets import (
-    owned_asset,
+from assets import owned_asset, validate_image
+from storage_utils import (
     resolve_storage_path,
-    validate_image,
+    delete_storage_files,
 )
 
 
@@ -142,10 +142,9 @@ def create_version(asset_id):
     except Exception:
         db.session.rollback()
 
-        try:
-            file_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        delete_storage_files([
+            relative_path.as_posix()
+        ])
 
         return jsonify({
             "error": "Unable to save processed image."
@@ -220,9 +219,7 @@ def delete_version(version_id):
             "error": "Processed image not found."
         }), 404
 
-    file_path = resolve_storage_path(
-        version.storage_path
-    )
+    storage_path = version.storage_path
 
     try:
         db.session.delete(version)
@@ -235,15 +232,21 @@ def delete_version(version_id):
             "error": "Unable to delete processed image."
         }), 500
 
-    try:
-        file_path.unlink(missing_ok=True)
+    failed_count = delete_storage_files([
+        storage_path
+    ])
 
-    except OSError:
-        return jsonify({
-            "message": "Processed image record deleted.",
-            "warning": "Physical file cleanup failed.",
-        }), 200
-
-    return jsonify({
+    response = {
         "message": "Processed image deleted successfully."
-    }), 200
+    }
+
+    if failed_count:
+        response["message"] = (
+            "Processed image record deleted."
+        )
+        response["warning"] = (
+            "Physical file cleanup failed."
+        )
+        response["cleanup_failed_count"] = failed_count
+
+    return jsonify(response), 200
