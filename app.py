@@ -56,13 +56,22 @@ def health_check():
         }), 503
 
 
+@app.errorhandler(413)
+def request_too_large(error):
+    return jsonify({
+        "error": "The uploaded request is too large."
+    }), 413
+
+
 import models
 
 from auth import auth_bp
 from profiles import profiles_bp
 from projects import projects_bp
+from assets import assets_bp
 
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(profiles_bp)
 app.register_blueprint(projects_bp)
+app.register_blueprint(assets_bp)
