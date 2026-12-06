@@ -1,15 +1,18 @@
+
 import re
+from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     get_jwt_identity,
+    get_jwt,
     jwt_required,
 )
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app import db
-from models import User
+from models import User, RevokedToken
 from profiles import create_default_profiles
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -128,3 +131,32 @@ def get_current_user():
         return jsonify({"error": "User not found."}), 404
 
     return jsonify({"user": serialize_user(user)}), 200
+
+
+@auth_bp.post("/logout")
+@jwt_required()
+def logout():
+    token = get_jwt()
+
+    revoked_token = RevokedToken(
+        jti=token["jti"],
+        expires_at=datetime.fromtimestamp(
+            token["exp"], tz=timezone.utc
+        ),
+    )
+
+    try:
+        db.session.add(revoked_token)
+        db.session.commit()
+
+    except IntegrityError:
+        db.session.rollback()
+
+        if not db.session.get(RevokedToken, token["jti"]):
+            return jsonify({"error": "Unable to log out."}), 500
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Unable to log out."}), 500
+
+    return jsonify({"message": "Logout successful."}), 200

@@ -169,3 +169,21 @@ class ProcessedVersion(db.Model):
     )
 
     asset = db.relationship("ImageAsset", back_populates="versions")
+
+
+class RevokedToken(db.Model):
+    __tablename__ = "revoked_tokens"
+
+    jti = db.Column(db.String(36), primary_key=True)
+
+    revoked_at = db.Column(
+        db.DateTime(timezone=True),
+        default=utc_now,
+        nullable=False
+    )
+
+    expires_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        index=True
+    )

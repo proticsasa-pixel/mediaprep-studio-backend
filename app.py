@@ -1,4 +1,6 @@
+
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify
@@ -22,6 +24,8 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["JWT_SECRET_KEY"] = os.environ[
     "JWT_SECRET_KEY"
 ]
+
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(minutes=60)
 
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 
@@ -76,6 +80,45 @@ from profiles import profiles_bp
 from projects import projects_bp
 from assets import assets_bp
 from versions import versions_bp
+
+
+@jwt.token_in_blocklist_loader
+def check_revoked_token(jwt_header, jwt_payload):
+    jti = jwt_payload["jti"]
+
+    return db.session.get(models.RevokedToken, jti) is not None
+
+
+@jwt.unauthorized_loader
+def missing_token_callback(reason):
+    return jsonify({
+        "error": "Authentication required.",
+        "code": "authentication_required",
+    }), 401
+
+
+@jwt.invalid_token_loader
+def invalid_token_callback(reason):
+    return jsonify({
+        "error": "Invalid authentication token.",
+        "code": "invalid_token",
+    }), 401
+
+
+@jwt.expired_token_loader
+def expired_token_callback(jwt_header, jwt_payload):
+    return jsonify({
+        "error": "Your session has expired. Please log in again.",
+        "code": "token_expired",
+    }), 401
+
+
+@jwt.revoked_token_loader
+def revoked_token_callback(jwt_header, jwt_payload):
+    return jsonify({
+        "error": "Your session has ended. Please log in again.",
+        "code": "token_revoked",
+    }), 401
 
 
 app.register_blueprint(auth_bp)
