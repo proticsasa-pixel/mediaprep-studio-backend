@@ -55,5 +55,7 @@ def health_check():
 
 import models
 from auth import auth_bp
+from profiles import profiles_bp
 
 app.register_blueprint(auth_bp)
+app.register_blueprint(profiles_bp)

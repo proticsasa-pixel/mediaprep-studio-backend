@@ -1,4 +1,3 @@
-
 import re
 
 from flask import Blueprint, jsonify, request
@@ -11,13 +10,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app import db
 from models import User
+from profiles import create_default_profiles
 
-
-auth_bp = Blueprint(
-    "auth",
-    __name__,
-    url_prefix="/api/auth"
-)
+auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 
 def serialize_user(user):
@@ -40,38 +35,25 @@ def register():
     email = data.get("email", "")
     password = data.get("password", "")
 
-    if not all(
-        isinstance(value, str)
-        for value in (name, email, password)
-    ):
+    if not all(isinstance(value, str) for value in (name, email, password)):
         return jsonify({"error": "Invalid input."}), 400
 
     name = name.strip()
     email = email.strip().lower()
 
     if not name or len(name) > 120:
-        return jsonify({
-            "error": "Please enter a valid name."
-        }), 400
+        return jsonify({"error": "Please enter a valid name."}), 400
 
-    if len(email) > 255 or not re.fullmatch(
-        r"[^@\s]+@[^@\s]+\.[^@\s]+", email
-    ):
-        return jsonify({
-            "error": "Please enter a valid email address."
-        }), 400
+    if len(email) > 255 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return jsonify({"error": "Please enter a valid email address."}), 400
 
     if not 8 <= len(password) <= 128:
-        return jsonify({
-            "error": "Password must contain 8 to 128 characters."
-        }), 400
+        return jsonify({"error": "Password must contain 8 to 128 characters."}), 400
 
     existing_user = User.query.filter_by(email=email).first()
 
     if existing_user:
-        return jsonify({
-            "error": "An account with this email already exists."
-        }), 409
+        return jsonify({"error": "An account with this email already exists."}), 409
 
     user = User(name=name, email=email)
     user.set_password(password)
@@ -79,20 +61,24 @@ def register():
     db.session.add(user)
 
     try:
+        create_default_profiles(user)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return jsonify({
-            "error": "Unable to create account."
-        }), 409
+        return jsonify({"error": "Unable to create account."}), 409
 
     access_token = create_access_token(identity=user.id)
 
-    return jsonify({
-        "message": "Account created successfully.",
-        "access_token": access_token,
-        "user": serialize_user(user),
-    }), 201
+    return (
+        jsonify(
+            {
+                "message": "Account created successfully.",
+                "access_token": access_token,
+                "user": serialize_user(user),
+            }
+        ),
+        201,
+    )
 
 
 @auth_bp.post("/login")
@@ -111,24 +97,25 @@ def login():
     email = email.strip().lower()
 
     if len(email) > 255 or len(password) > 128:
-        return jsonify({
-            "error": "Invalid email or password."
-        }), 401
+        return jsonify({"error": "Invalid email or password."}), 401
 
     user = User.query.filter_by(email=email).first()
 
     if not user or not user.check_password(password):
-        return jsonify({
-            "error": "Invalid email or password."
-        }), 401
+        return jsonify({"error": "Invalid email or password."}), 401
 
     access_token = create_access_token(identity=user.id)
 
-    return jsonify({
-        "message": "Login successful.",
-        "access_token": access_token,
-        "user": serialize_user(user),
-    }), 200
+    return (
+        jsonify(
+            {
+                "message": "Login successful.",
+                "access_token": access_token,
+                "user": serialize_user(user),
+            }
+        ),
+        200,
+    )
 
 
 @auth_bp.get("/me")
@@ -138,10 +125,6 @@ def get_current_user():
     user = db.session.get(User, user_id)
 
     if not user:
-        return jsonify({
-            "error": "User not found."
-        }), 404
+        return jsonify({"error": "User not found."}), 404
 
-    return jsonify({
-        "user": serialize_user(user)
-    }), 200
+    return jsonify({"user": serialize_user(user)}), 200
