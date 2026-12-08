@@ -1,4 +1,5 @@
 
+import click
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from sqlalchemy import func
@@ -25,6 +26,59 @@ DEFAULT_SOCIAL_PROFILES = [
 ]
 
 
+DEFAULT_IZZI_PROFILES = [
+    (776, 446, 'D’n’d Background (adjustable height), Image, Image Compare, Image Puzzle, Object Slider, True-False (alternative).'),
+    (776, 350, 'Clickable-string, Fill in, Multi Choice, True-False.'),
+    (776, 320, 'Fill in and Multi Choice (long text).'),
+    (500, 500, 'Clickable-string, D’n’d Items, Go to Page, Memory Items.'),
+    (500, 400, 'Clickable (image + one word).'),
+    (500, 350, 'Go to Page.'),
+    (500, 250, 'Go to Page.'),
+    (500, 226, 'Matching Items.'),
+    (776, 378, 'Flipcard (horizontal, image only).'),
+    (495, 378, 'Flipcard (horizontal, image + text).'),
+    (1000, 574, 'Gallery.'),
+    (600, 600, 'Header Featured Image.'),
+    (1650, 800, 'Hero Image (title, module or unit opening image).'),
+    (776, None, 'Hotspot (proportional height).'),
+]
+
+
+def add_izzi_profiles(group):
+    existing = {(p.width, p.height, p.format, p.quality) for p in group.profiles}
+    added = 0
+    for width, height, description in DEFAULT_IZZI_PROFILES:
+        key = (width, height, "JPG", 85)
+        if key in existing:
+            continue
+        db.session.add(ImageProfile(
+            group=group, name=f"{width} × {height if height is not None else 'Auto'}",
+            description=description, width=width, height=height,
+            format="JPG", quality=85,
+        ))
+        existing.add(key)
+        added += 1
+    return added
+
+
+@profiles_bp.cli.command("seed-izzi")
+def seed_izzi():
+    """Add missing IZZI defaults to existing accounts without overwriting profiles."""
+    added = 0
+    for user in User.query.all():
+        group = ProfileGroup.query.filter(
+            ProfileGroup.user_id == user.id,
+            func.lower(ProfileGroup.name) == "izzi",
+        ).first()
+        if group is None:
+            group = ProfileGroup(user=user, name="IZZI",
+                                 description="Image profiles for IZZI digital textbooks.")
+            db.session.add(group)
+        added += add_izzi_profiles(group)
+    db.session.commit()
+    click.echo(f"Added {added} IZZI profiles.")
+
+
 def create_default_profiles(user):
     izzi = ProfileGroup(
         user=user,
@@ -45,6 +99,7 @@ def create_default_profiles(user):
     )
 
     db.session.add_all([izzi, social, custom])
+    add_izzi_profiles(izzi)
 
     for name, width, height in DEFAULT_SOCIAL_PROFILES:
         db.session.add(
@@ -141,7 +196,9 @@ def validate_profile(data):
     description = data.get("description", "")
     group_id = data.get("group_id")
     width = data.get("width")
-    height = data.get("height")
+    if "height" not in data:
+        return None, "Height is required (null for automatic height)."
+    height = data["height"]
     image_format = data.get("format", "JPG")
     quality = data.get("quality", 85)
 
@@ -160,15 +217,15 @@ def validate_profile(data):
     if len(description) > 2000:
         return None, "Description is too long."
 
-    if any(type(value) is not int for value in (
-        width, height, quality
-    )):
-        return None, "Dimensions and quality must be integers."
+    if type(width) is not int or type(quality) is not int or (
+        height is not None and type(height) is not int
+    ):
+        return None, "Width and quality must be integers; height must be an integer or null."
 
-    if not 1 <= width <= 8192 or not 1 <= height <= 8192:
+    if not 1 <= width <= 8192 or (height is not None and not 1 <= height <= 8192):
         return None, "Invalid image dimensions."
 
-    if width * height > 32000000:
+    if height is not None and width * height > 32000000:
         return None, "Image dimensions exceed 32 megapixels."
 
     if image_format not in ("JPG", "PNG", "WEBP"):

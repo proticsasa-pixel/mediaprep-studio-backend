@@ -106,7 +106,7 @@ class ImageProfile(db.Model):
     name = db.Column(db.String(150), nullable=False)
     description = db.Column(db.Text, default="")
     width = db.Column(db.Integer, nullable=False)
-    height = db.Column(db.Integer, nullable=False)
+    height = db.Column(db.Integer, nullable=True)
     format = db.Column(db.String(10), nullable=False, default="JPG")
     quality = db.Column(db.Integer, nullable=False, default=85)
     created_at = db.Column(
